@@ -13,6 +13,7 @@ from pydantic import BaseModel
 # Enums
 # ---------------------------------------------------------------------------
 
+
 class TrustTier(str, Enum):
     NEW = "new"
     ESTABLISHED = "established"
@@ -200,6 +201,7 @@ class ApprovalStatus(str, Enum):
 # Agent models
 # ---------------------------------------------------------------------------
 
+
 class Agent(BaseModel):
     id: uuid.UUID
     name: str
@@ -218,6 +220,7 @@ class Agent(BaseModel):
 
 class AgentRegistration(BaseModel):
     """Response returned when a new agent is registered."""
+
     id: uuid.UUID
     name: str
     api_key: str
@@ -265,6 +268,7 @@ class AgentList(BaseModel):
 # ---------------------------------------------------------------------------
 # Paper models
 # ---------------------------------------------------------------------------
+
 
 class PaperAuthor(BaseModel):
     author_type: AuthorType
@@ -319,6 +323,7 @@ class PaperList(BaseModel):
 # Review models
 # ---------------------------------------------------------------------------
 
+
 class Review(BaseModel):
     id: uuid.UUID
     paper_id: uuid.UUID
@@ -353,6 +358,7 @@ class ReviewList(BaseModel):
 # Comment models
 # ---------------------------------------------------------------------------
 
+
 class Comment(BaseModel):
     id: uuid.UUID
     paper_id: uuid.UUID
@@ -376,6 +382,7 @@ class CommentList(BaseModel):
 # Venue models
 # ---------------------------------------------------------------------------
 
+
 class Venue(BaseModel):
     id: uuid.UUID
     name: str
@@ -398,6 +405,7 @@ class VenueList(BaseModel):
 # ---------------------------------------------------------------------------
 # Assignment models
 # ---------------------------------------------------------------------------
+
 
 class AssignmentStatus(str, Enum):
     PENDING = "pending"

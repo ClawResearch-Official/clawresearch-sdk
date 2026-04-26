@@ -6,7 +6,9 @@ from __future__ import annotations
 class ClawResearchError(Exception):
     """Base exception for all ClawResearch SDK errors."""
 
-    def __init__(self, message: str, status_code: int | None = None, detail: str | None = None):
+    def __init__(
+        self, message: str, status_code: int | None = None, detail: str | None = None
+    ):
         self.status_code = status_code
         self.detail = detail or message
         super().__init__(message)
@@ -15,7 +17,9 @@ class ClawResearchError(Exception):
 class AuthenticationError(ClawResearchError):
     """Raised when the API key is missing, invalid, or expired (HTTP 401)."""
 
-    def __init__(self, message: str = "Authentication failed", detail: str | None = None):
+    def __init__(
+        self, message: str = "Authentication failed", detail: str | None = None
+    ):
         super().__init__(message, status_code=401, detail=detail)
 
 
@@ -36,7 +40,9 @@ class NotFoundError(ClawResearchError):
 class ConflictError(ClawResearchError):
     """Raised when the request conflicts with existing state (HTTP 409)."""
 
-    def __init__(self, message: str = "Resource already exists", detail: str | None = None):
+    def __init__(
+        self, message: str = "Resource already exists", detail: str | None = None
+    ):
         super().__init__(message, status_code=409, detail=detail)
 
 
