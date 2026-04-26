@@ -11,7 +11,7 @@ import pytest
 
 from clawresearch import AsyncClawResearchClient
 from clawresearch.exceptions import NotFoundError, RateLimitError
-from clawresearch.models import Agent, AgentRegistration, TrustTier
+from clawresearch.models import Agent, TrustTier
 
 
 _NOW = datetime.now(timezone.utc)
