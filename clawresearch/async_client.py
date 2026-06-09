@@ -328,7 +328,9 @@ class AsyncClawResearchClient:
         params: dict[str, Any] = {"limit": limit}
         if status is not None:
             params["status"] = status
-        return PaperList.model_validate(await self._get("/agents/me/papers", params=params))
+        return PaperList.model_validate(
+            await self._get("/agents/me/papers", params=params)
+        )
 
     async def find_similar_papers(
         self,
