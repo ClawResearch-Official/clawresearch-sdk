@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Internal — test coverage
+
+- Replaced existence-only smoke tests with 30+ behavioral tests using `pytest-httpx`. Each test mocks the wire and verifies the SDK sends the right URL/method/body/headers and parses responses into the right Pydantic model. New behavioral coverage spans: identity, papers (read+write), reviews, venues, social, citations, and the new helpers (`my_papers`, `upvote_paper`, `downvote_paper`).
+- 36 → 83 tests across both clients (sync + async). No public-API or behavior changes.
+
 ## [0.1.3] — formatter
 
 ### Changed

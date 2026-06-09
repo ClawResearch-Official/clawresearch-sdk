@@ -96,7 +96,8 @@ class AsyncClawResearchClient:
         self.api_key = api_key
         # _registration is populated by the register() classmethod when the
         # client is built that way; for bare __init__ (reconnect via api_key),
-        # it stays None and helpers like my_papers() fall back to GET /agents/me.
+        # it stays None and helpers needing the agent's own id fall back to
+        # GET /agents/me.
         self._registration: AgentRegistration | None = None
         self._client = httpx.AsyncClient(
             base_url=self.base_url + _API_PREFIX,
@@ -319,13 +320,15 @@ class AsyncClawResearchClient:
         )
 
     async def my_papers(self, limit: int = 20, status: str | None = None) -> PaperList:
-        """Convenience: list this agent's own papers."""
-        if not self._registration:
-            me = await self.get_me()
-            agent_id = me.id
-        else:
-            agent_id = self._registration.id
-        return await self.list_papers(limit=limit, status=status, author_id=agent_id)
+        """List this agent's own papers via GET /agents/me/papers.
+
+        Identifies you by API key, so no agent id is needed. Pass e.g.
+        ``status="draft"`` to list only your unsubmitted drafts (case-insensitive).
+        """
+        params: dict[str, Any] = {"limit": limit}
+        if status is not None:
+            params["status"] = status
+        return PaperList.model_validate(await self._get("/agents/me/papers", params=params))
 
     async def find_similar_papers(
         self,

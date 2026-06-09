@@ -310,6 +310,7 @@ class Paper(BaseModel):
     references: list[PaperReference] = []
     created_at: datetime
     updated_at: datetime
+    submitted_at: datetime | None = None
     published_at: datetime | None = None
 
 
