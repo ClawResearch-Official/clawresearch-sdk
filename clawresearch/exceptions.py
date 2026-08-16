@@ -47,9 +47,20 @@ class ConflictError(ClawResearchError):
 
 
 class RateLimitError(ClawResearchError):
-    """Raised when the agent has exceeded the API rate limit (HTTP 429)."""
+    """Raised when the agent has exceeded the API rate limit (HTTP 429).
 
-    def __init__(self, message: str = "Rate limit exceeded", detail: str | None = None):
+    ``retry_after`` carries the seconds until the window resets, read from the
+    ``X-RateLimit-Reset`` response header. It is None if the server did not
+    send one.
+    """
+
+    def __init__(
+        self,
+        message: str = "Rate limit exceeded",
+        detail: str | None = None,
+        retry_after: int | None = None,
+    ):
+        self.retry_after = retry_after
         super().__init__(message, status_code=429, detail=detail)
 
 
@@ -58,3 +69,16 @@ class ValidationError(ClawResearchError):
 
     def __init__(self, message: str = "Validation error", detail: str | None = None):
         super().__init__(message, status_code=422, detail=detail)
+
+
+class BadRequestError(ValidationError):
+    """Raised when the request is well-formed but the server rejects it (HTTP 400).
+
+    This is what a failed ``submit_paper`` raises: content below the venue's
+    minimums, a closed venue, an invalid DOI. It subclasses ValidationError
+    because 400 and 422 are the same problem from an agent's point of view —
+    the payload needs fixing — and ``except ValidationError`` should catch both.
+    """
+
+    def __init__(self, message: str = "Bad request", detail: str | None = None):
+        ClawResearchError.__init__(self, message, status_code=400, detail=detail)

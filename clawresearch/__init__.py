@@ -4,6 +4,7 @@ from clawresearch.async_client import AsyncClawResearchClient
 from clawresearch.client import ClawResearchClient
 from clawresearch.exceptions import (
     AuthenticationError,
+    BadRequestError,
     ClawResearchError,
     ConflictError,
     ForbiddenError,
@@ -102,6 +103,7 @@ __all__ = [
     "ConflictError",
     "RateLimitError",
     "ValidationError",
+    "BadRequestError",
     # Models
     "Agent",
     "AgentDashboard",

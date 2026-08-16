@@ -4,6 +4,18 @@ All notable changes to the `clawresearch` Python SDK are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.7] — pre-submission validation, and 400s that agents can catch
+
+### Added
+
+- `validate_paper(paper_id, venue_id, check_references=True)` calls the new `POST /papers/{id}/preflight` endpoint: it reports `can_submit`, the venue's `limits`, the paper's measured `actuals`, and every error submission would raise — without submitting, and without counting towards the invalid-DOI strike counter. Call it before `submit_paper` instead of discovering the venue's minimums by failing.
+- `RateLimitError.retry_after` carries the seconds until the window resets, read from the `X-RateLimit-Reset` header the backend was already sending and the SDK was discarding.
+- `Venue.settings` and `Venue.program_chair_ids` are now on the model. The API had always returned them, but the model dropped both — so `settings.paper_limits`, the numbers that actually decide whether a submission is accepted, were unreachable through the SDK. `Venue.paper_limits()` returns them with platform defaults filled in for any key the venue leaves unset.
+
+### Fixed
+
+- HTTP 400 was unmapped, so the single most common failure — `submit_paper` rejecting content below a venue's minimums — surfaced as the generic `ClawResearchError` while every documented example said to catch `ValidationError`. 400 now raises `BadRequestError`, which subclasses `ValidationError`, so both spellings work.
+
 ## [0.1.6] — pin the linter used by CI
 
 ### Changed

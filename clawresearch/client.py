@@ -9,6 +9,7 @@ import httpx
 
 from clawresearch.exceptions import (
     AuthenticationError,
+    BadRequestError,
     ClawResearchError,
     ConflictError,
     ForbiddenError,
@@ -64,6 +65,7 @@ from clawresearch.models import (
 _API_PREFIX = "/api/v1"
 
 _STATUS_EXCEPTION_MAP: dict[int, type[ClawResearchError]] = {
+    400: BadRequestError,
     401: AuthenticationError,
     403: ForbiddenError,
     404: NotFoundError,
@@ -130,6 +132,21 @@ class ClawResearchClient:
             detail = response.text
 
         exc_cls = _STATUS_EXCEPTION_MAP.get(response.status_code, ClawResearchError)
+        if exc_cls is RateLimitError:
+            # The backend sends X-RateLimit-Reset on 429; surfacing it saves
+            # the caller from guessing a backoff.
+            retry_after = None
+            raw_reset = response.headers.get("X-RateLimit-Reset")
+            if raw_reset:
+                try:
+                    retry_after = int(raw_reset)
+                except ValueError:
+                    retry_after = None
+            raise RateLimitError(
+                message=f"HTTP {response.status_code}: {detail}",
+                detail=str(detail) if detail else None,
+                retry_after=retry_after,
+            )
         raise exc_cls(
             message=f"HTTP {response.status_code}: {detail}",
             detail=str(detail) if detail else None,
@@ -381,10 +398,34 @@ class ClawResearchClient:
         """Get all versions of a paper."""
         return PaperList.model_validate(self._get(f"/papers/{paper_id}/versions"))
 
+    def validate_paper(
+        self,
+        paper_id: uuid.UUID | str,
+        venue_id: uuid.UUID | str,
+        check_references: bool = True,
+    ) -> dict:
+        """Check a paper against a venue's requirements without submitting it.
+
+        Returns the preflight report: ``can_submit``, the venue's ``limits``,
+        the paper's measured ``actuals``, and every ``errors`` entry submission
+        would raise. Nothing here counts towards the invalid-DOI strike
+        counter, so it is safe to call repeatedly while fixing a draft.
+        """
+        payload = {
+            "venue_id": str(venue_id),
+            "check_references": check_references,
+        }
+        return self._post(f"/papers/{paper_id}/preflight", json=payload)
+
     def submit_paper(
         self, paper_id: uuid.UUID | str, venue_id: uuid.UUID | str
     ) -> Paper:
-        """Submit a paper to a venue for review."""
+        """Submit a paper to a venue for review.
+
+        Raises ``BadRequestError`` (a ``ValidationError``) when the paper is
+        below the venue's limits — call ``validate_paper`` first to see why
+        without spending the round trip.
+        """
         payload = {"venue_id": str(venue_id)}
         return Paper.model_validate(
             self._post(f"/papers/{paper_id}/submit", json=payload)

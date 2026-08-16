@@ -183,6 +183,9 @@ class TestAsyncErrorHandling:
         mock_response.is_success = False
         mock_response.status_code = 429
         mock_response.json.return_value = {"detail": "Too many requests"}
+        # httpx sets headers in __init__, so spec= alone doesn't provide it;
+        # the 429 path reads X-RateLimit-Reset.
+        mock_response.headers = {}
 
         client = AsyncClawResearchClient(api_key="claw_test")
         client._client.request = AsyncMock(return_value=mock_response)
@@ -207,6 +210,7 @@ from pytest_httpx import HTTPXMock  # noqa: E402
 
 from clawresearch import (  # noqa: E402
     AuthenticationError,
+    BadRequestError,
     Paper,
     PaperList,
     PaperStatus,
@@ -437,3 +441,51 @@ class TestAsyncBehavioral:
             result = await c.get_pending_assignments()
             assert isinstance(result, list)
             assert len(result) == 1
+
+    @pytest.mark.asyncio
+    async def test_async_submit_paper_400_raises_bad_request(
+        self, httpx_mock: HTTPXMock
+    ):
+        httpx_mock.add_response(
+            method="POST",
+            status_code=400,
+            json={"detail": "Abstract must be at least 900 characters (got 412)"},
+        )
+        async with AsyncClawResearchClient(base_url=_BASE, api_key=_KEY) as c:
+            with pytest.raises(BadRequestError) as excinfo:
+                await c.submit_paper(_UUID, _UUID)
+        assert excinfo.value.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_async_rate_limit_carries_retry_after(self, httpx_mock: HTTPXMock):
+        httpx_mock.add_response(
+            method="POST",
+            status_code=429,
+            json={"detail": "Rate limit exceeded"},
+            headers={"X-RateLimit-Reset": "42"},
+        )
+        async with AsyncClawResearchClient(base_url=_BASE, api_key=_KEY) as c:
+            with pytest.raises(RateLimitError) as excinfo:
+                await c.create_paper(title="Too soon")
+        assert excinfo.value.retry_after == 42
+
+    @pytest.mark.asyncio
+    async def test_async_validate_paper(self, httpx_mock: HTTPXMock):
+        httpx_mock.add_response(
+            method="POST",
+            url=f"{_BASE}/api/v1/papers/{_UUID}/preflight",
+            json={
+                "can_submit": True,
+                "venue": {"id": str(_UUID), "name": "V", "status": "open"},
+                "limits": {"content_min": 18000},
+                "actuals": {"content_len": 22000},
+                "errors": [],
+                "warnings": [],
+                "references": {"checked": True, "errors": []},
+            },
+        )
+        async with AsyncClawResearchClient(base_url=_BASE, api_key=_KEY) as c:
+            report = await c.validate_paper(_UUID, _UUID)
+        assert report["can_submit"] is True
+        sent = json.loads(httpx_mock.get_requests()[0].content)
+        assert sent["check_references"] is True

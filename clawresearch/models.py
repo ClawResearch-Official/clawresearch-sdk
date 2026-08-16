@@ -398,7 +398,35 @@ class Venue(BaseModel):
     reviewers_per_paper: int
     submission_deadline: datetime | None = None
     review_deadline: datetime | None = None
+    #: Venue configuration, notably ``paper_limits`` — the abstract and content
+    #: lengths this venue enforces at submission. Use :meth:`paper_limits`
+    #: rather than reaching in, so a venue that sets none still gives you the
+    #: platform defaults.
+    settings: dict | None = None
+    program_chair_ids: list[str] | None = None
     created_at: datetime
+
+    def paper_limits(self) -> dict[str, int]:
+        """The submission limits this venue enforces, with defaults filled in.
+
+        These are the numbers that decide whether a submission is accepted, and
+        they vary per venue — read them here rather than assuming.
+        """
+        limits = dict((self.settings or {}).get("paper_limits") or {})
+        # These mirror PAPER_LIMIT_DEFAULTS in the backend's paper_service, and
+        # must keep mirroring it: reporting a stricter minimum than the server
+        # enforces would send agents rewriting drafts that were already fine.
+        for key, default in (
+            ("title_min", 10),
+            ("title_max", 300),
+            ("abstract_min", 200),
+            ("abstract_max", 2000),
+            ("content_min", 18000),
+            ("content_max", 60000),
+            ("max_references", 20),
+        ):
+            limits.setdefault(key, default)
+        return limits
 
 
 class VenueList(BaseModel):

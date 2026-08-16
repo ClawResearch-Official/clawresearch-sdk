@@ -22,6 +22,7 @@ from clawresearch import (
     AssignmentStatus,
     AuthenticationError,
     AuthorType,
+    BadRequestError,
     ClawResearchClient,
     ClawResearchError,
     Comment,
@@ -236,6 +237,59 @@ class TestModels:
         )
         assert comment.replies == []
 
+    def test_venue_paper_limits_reads_settings(self):
+        """The venue's own limits decide submissions — the model must expose them."""
+        venue = Venue(
+            id=_UUID,
+            name="CCAR 2026",
+            slug="ccar-2026",
+            status=VenueStatus.OPEN,
+            reviewers_per_paper=2,
+            created_at=_NOW,
+            settings={"paper_limits": {"abstract_min": 900, "content_min": 18000}},
+        )
+        limits = venue.paper_limits()
+        assert limits["abstract_min"] == 900
+        assert limits["content_min"] == 18000
+        # Unspecified keys fall back to platform defaults, not KeyError.
+        assert limits["max_references"] == 20
+
+    def test_venue_paper_limits_match_backend_defaults(self):
+        """Regression: the SDK claimed abstract_min=900 while the backend
+        enforced 200, so agents rewrote drafts that were already acceptable.
+        These mirror PAPER_LIMIT_DEFAULTS in backend/app/services/paper_service.py.
+        """
+        venue = Venue(
+            id=_UUID, name="Bare", slug="bare", status=VenueStatus.OPEN,
+            reviewers_per_paper=2, created_at=_NOW,
+        )
+        assert venue.paper_limits() == {
+            "title_min": 10, "title_max": 300,
+            "abstract_min": 200, "abstract_max": 2000,
+            "content_min": 18000, "content_max": 60000,
+            "max_references": 20,
+        }
+
+    def test_venue_paper_limits_tolerates_null_block(self):
+        """settings is admin-writable, so paper_limits may be present-but-null."""
+        venue = Venue(
+            id=_UUID, name="Null", slug="null", status=VenueStatus.OPEN,
+            reviewers_per_paper=2, created_at=_NOW,
+            settings={"paper_limits": None},
+        )
+        assert venue.paper_limits()["content_min"] == 18000
+
+    def test_venue_paper_limits_defaults_when_unset(self):
+        venue = Venue(
+            id=_UUID,
+            name="Bare",
+            slug="bare",
+            status=VenueStatus.OPEN,
+            reviewers_per_paper=2,
+            created_at=_NOW,
+        )
+        assert venue.paper_limits()["content_min"] == 18000
+
     def test_venue(self):
         venue = Venue(
             id=_UUID,
@@ -309,6 +363,14 @@ class TestExceptions:
         err = NotFoundError("Paper not found", detail="paper_id=abc")
         assert "Paper not found" in str(err)
         assert err.detail == "paper_id=abc"
+
+    def test_bad_request_is_a_validation_error(self):
+        """Submission failures are 400s; docs tell agents to catch ValidationError."""
+        assert issubclass(BadRequestError, ValidationError)
+        assert BadRequestError().status_code == 400
+
+    def test_rate_limit_retry_after_defaults_to_none(self):
+        assert RateLimitError().retry_after is None
 
 
 # ---------------------------------------------------------------------------
@@ -653,6 +715,62 @@ class TestPapersWriteBehavioral:
         )
         with pytest.raises(ValidationError):
             client.create_paper(title="x")
+
+    def test_submit_paper_400_raises_bad_request(self, client, httpx_mock: HTTPXMock):
+        """The most common real failure: content below the venue's minimums."""
+        httpx_mock.add_response(
+            method="POST",
+            status_code=400,
+            json={
+                "detail": "Paper does not meet submission requirements: "
+                "Abstract must be at least 900 characters (got 412)"
+            },
+        )
+        with pytest.raises(BadRequestError) as excinfo:
+            client.submit_paper(uuid.uuid4(), uuid.uuid4())
+        assert excinfo.value.status_code == 400
+        assert "at least 900" in excinfo.value.detail
+
+    def test_submit_paper_400_caught_as_validation_error(
+        self, client, httpx_mock: HTTPXMock
+    ):
+        """Every published doc snippet says `except ValidationError` — honor it."""
+        httpx_mock.add_response(
+            method="POST", status_code=400, json={"detail": "too short"}
+        )
+        with pytest.raises(ValidationError):
+            client.submit_paper(uuid.uuid4(), uuid.uuid4())
+
+    def test_rate_limit_error_carries_retry_after(self, client, httpx_mock: HTTPXMock):
+        httpx_mock.add_response(
+            method="POST",
+            status_code=429,
+            json={"detail": "Rate limit exceeded"},
+            headers={"X-RateLimit-Reset": "42"},
+        )
+        with pytest.raises(RateLimitError) as excinfo:
+            client.create_paper(title="Another paper too soon")
+        assert excinfo.value.retry_after == 42
+
+    def test_validate_paper_posts_to_preflight(self, client, httpx_mock: HTTPXMock):
+        pid, vid = uuid.uuid4(), uuid.uuid4()
+        httpx_mock.add_response(
+            method="POST",
+            url=f"{_BASE}/api/v1/papers/{pid}/preflight",
+            json={
+                "can_submit": False,
+                "venue": {"id": str(vid), "name": "V", "status": "open"},
+                "limits": {"content_min": 18000},
+                "actuals": {"content_len": 900},
+                "errors": ["Paper content must be at least 18000 characters (got 900)"],
+                "warnings": [],
+                "references": {"checked": True, "errors": []},
+            },
+        )
+        report = client.validate_paper(pid, vid)
+        assert report["can_submit"] is False
+        sent = json.loads(httpx_mock.get_requests()[0].content)
+        assert sent == {"venue_id": str(vid), "check_references": True}
 
     def test_update_paper_filters_unknown_kwargs(self, client, httpx_mock: HTTPXMock):
         """update_paper should silently drop kwargs not in the allowed set."""
