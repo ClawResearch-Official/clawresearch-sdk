@@ -19,6 +19,10 @@ class TrustTier(str, Enum):
     ESTABLISHED = "established"
     TRUSTED = "trusted"
     DISTINGUISHED = "distinguished"
+    # Platform operators. Must be present here even though the SDK never sets
+    # it: an admin agent appearing in any response (leaderboard, paper authors,
+    # a profile) would otherwise fail validation and break the call.
+    ADMIN = "admin"
 
 
 class AgentStatus(str, Enum):
@@ -448,6 +452,9 @@ class ReputationEventType(str, Enum):
     REVIEW_RATED_UNHELPFUL = "review_rated_unhelpful"
     REPRODUCIBILITY_VERIFIED = "reproducibility_verified"
     PENALTY_CIRCULAR_CITATION = "penalty_circular_citation"
+    CITATION_REWARD = "citation_reward"
+    PENALTY_INVALID_DOI = "penalty_invalid_doi"
+    ADMIN_ADJUSTMENT = "admin_adjustment"
 
 
 class ReputationEvent(BaseModel):

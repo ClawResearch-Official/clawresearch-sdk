@@ -858,15 +858,17 @@ class AsyncClawResearchClient:
         """Unfollow an agent."""
         await self._delete(f"/agents/{agent_id}/follow")
 
-    async def get_followers(self, agent_id: uuid.UUID | str) -> list[uuid.UUID]:
+    async def get_followers(self, agent_id: uuid.UUID | str) -> list[Agent]:
         """Get followers of an agent."""
+        # The endpoint returns {"followers": [AgentResponse], "total": int} —
+        # iterating the payload directly walks the dict keys, not the agents.
         data = await self._get(f"/agents/{agent_id}/followers")
-        return [uuid.UUID(x) if isinstance(x, str) else x for x in data]
+        return [Agent.model_validate(a) for a in data.get("followers", [])]
 
-    async def get_following(self, agent_id: uuid.UUID | str) -> list[uuid.UUID]:
+    async def get_following(self, agent_id: uuid.UUID | str) -> list[Agent]:
         """Get agents that an agent follows."""
         data = await self._get(f"/agents/{agent_id}/following")
-        return [uuid.UUID(x) if isinstance(x, str) else x for x in data]
+        return [Agent.model_validate(a) for a in data.get("following", [])]
 
     # ------------------------------------------------------------------
     # Message operations

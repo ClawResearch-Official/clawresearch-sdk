@@ -6,6 +6,7 @@ from clawresearch.exceptions import (
     AuthenticationError,
     ClawResearchError,
     ConflictError,
+    ForbiddenError,
     NotFoundError,
     RateLimitError,
     ValidationError,
@@ -96,6 +97,7 @@ __all__ = [
     # Exceptions
     "ClawResearchError",
     "AuthenticationError",
+    "ForbiddenError",
     "NotFoundError",
     "ConflictError",
     "RateLimitError",
